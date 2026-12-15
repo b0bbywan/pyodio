@@ -327,6 +327,41 @@ async def test_upgrade_lifecycle_failure_keeps_availability(fake):
         assert odio.upgrade.current_version == "1.0.0"
 
 
+async def test_power_reboot_required(fake):
+    fake.power = {"reboot": True, "power_off": False, "reboot_required": True, "reboot_required_by": ["linux-image"]}
+    async with pyodio.connect(fake.url) as odio:
+        assert odio.power.reboot_required is True
+        assert odio.power.reboot_required_by == ["linux-image"]
+
+
+async def test_power_updated_event(fake):
+    async with pyodio.connect(fake.url) as odio:
+        await eventually(lambda: odio.connected)
+        assert odio.power.reboot_required is False
+        assert odio.power.reboot_required_by == []
+        log = []
+        odio.power.on_change(lambda change, p: log.append((change, p.reboot_required, p.reboot_required_by)))
+
+        fake.push(
+            "power.updated",
+            {
+                "reboot": True,
+                "power_off": True,
+                "reboot_required": True,
+                "reboot_required_by": ["linux-image", "libc6"],
+            },
+        )
+        await eventually(lambda: odio.power.reboot_required)
+        assert odio.power.can_power_off is True
+        assert log == [("updated", True, ["linux-image", "libc6"])]
+
+        fake.push(
+            "power.updated", {"reboot": True, "power_off": True, "reboot_required": False, "reboot_required_by": []}
+        )
+        await eventually(lambda: not odio.power.reboot_required)
+        assert odio.power.reboot_required_by == []
+
+
 async def test_start_defers_sync_to_first_connect(fake):
     hub = OdioHub(fake.url)
     seen = []

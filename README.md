@@ -91,7 +91,7 @@ The URL defaults to `http://localhost:8018`; `pyodio.connect()` also works with 
 | `odio.audio` | master `volume`/`muted`, `clients`, `outputs`, `default_output` | `set_volume`, `set_muted`, per-client/output volume & mute, `make_default()` |
 | `odio.services` | `Service` entities by `scope/name` | `start/stop/restart/enable/disable` |
 | `odio.bluetooth` | adapter state + `devices` by MAC | `power_up/down`, `pairing_mode`, `scan`, `connect/disconnect` |
-| `odio.power` | `can_reboot`, `can_power_off` | `reboot()`, `power_off()` |
+| `odio.power` | `can_reboot`, `can_power_off`, `reboot_required`, `reboot_required_by` | `reboot()`, `power_off()` |
 | `odio.upgrade` | `available`, versions, live `progress_percent` | `check()`, `start()` |
 
 Only the domains whose backend is enabled server-side (`odio.backends`) are populated.
@@ -109,6 +109,7 @@ odio.players.on_change(cb)        # cb(change, player)   change: added/updated/r
 odio.audio.on_change(cb)          # cb(change, client_or_output)
 odio.services.on_change(cb)
 odio.bluetooth.on_change(cb)      # includes "discovered" during scans
+odio.power.on_change(cb)          # capabilities / reboot_required changes
 odio.upgrade.on_change(cb)        # includes "progress" during upgrades
 odio.on_event(cb)                 # every raw SSE event (pyodio.OdioEvent)
 odio.on_connection_change(cb)     # cb(connected: bool)

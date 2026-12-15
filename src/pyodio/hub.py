@@ -63,6 +63,7 @@ EVENT_SERVICE_UPDATED = "service.updated"
 EVENT_BLUETOOTH_UPDATED = "bluetooth.updated"
 EVENT_BLUETOOTH_DISCOVERED = "bluetooth.discovered"
 EVENT_POWER_ACTION = "power.action"
+EVENT_POWER_UPDATED = "power.updated"
 EVENT_UPGRADE_INFO = "upgrade.info"
 EVENT_UPGRADE_PROGRESS = "upgrade.progress"
 
@@ -839,11 +840,15 @@ class Bluetooth:
 
 
 class Power:
-    """Power capabilities and actions."""
+    """Power capabilities, pending-reboot flag and actions."""
 
     def __init__(self, hub: OdioHub) -> None:
         self._hub = hub
+        self._notifier = _Notifier()
         self.capabilities: PowerCapabilities | None = None
+
+    def on_change(self, listener: ChangeListener) -> Callable[[], None]:
+        return self._notifier.subscribe(listener)
 
     @property
     def can_reboot(self) -> bool:
@@ -853,11 +858,31 @@ class Power:
     def can_power_off(self) -> bool:
         return bool(self.capabilities and self.capabilities.power_off)
 
+    @property
+    def reboot_required(self) -> bool:
+        """Whether the system asks for a reboot (e.g. after an upgrade)."""
+        return bool(self.capabilities and self.capabilities.reboot_required)
+
+    @property
+    def reboot_required_by(self) -> list[str]:
+        """Packages that asked for the pending reboot, in hook order."""
+        return list(self.capabilities.reboot_required_by) if self.capabilities else []
+
     async def reboot(self) -> None:
         await self._hub.client.reboot()
 
     async def power_off(self) -> None:
         await self._hub.client.power_off()
+
+    def _set_capabilities(self, capabilities: PowerCapabilities | None) -> None:
+        self.capabilities = capabilities
+        if capabilities is not None:
+            self._notifier.notify(UPDATED, self)
+
+    def _handle_event(self, event: OdioEvent) -> None:
+        if event.type == EVENT_POWER_UPDATED:
+            for item in _as_list(event.data):
+                self._set_capabilities(PowerCapabilities.from_dict(item))
 
 
 # ------------------------------------------------------------------ upgrade
@@ -1095,10 +1120,10 @@ class OdioHub:
             self.bluetooth._set_state(await self.client.get_bluetooth())
         if backends.power:
             try:
-                self.power.capabilities = await self.client.get_power_capabilities()
+                self.power._set_capabilities(await self.client.get_power_capabilities())
             except OdioError:
                 # Optional decoration — a hung /power must not abort the resync.
-                self.power.capabilities = None
+                self.power._set_capabilities(None)
         if backends.upgrade:
             self.upgrade._set_status(await self.client.get_upgrade())
 
@@ -1111,6 +1136,8 @@ class OdioHub:
             self.services._handle_event(event)
         elif event.type.startswith("bluetooth."):
             self.bluetooth._handle_event(event)
+        elif event.type.startswith("power."):
+            self.power._handle_event(event)
         elif event.type.startswith("upgrade."):
             self.upgrade._handle_event(event)
 
