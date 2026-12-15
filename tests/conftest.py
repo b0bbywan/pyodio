@@ -68,6 +68,17 @@ AUDIO_CLIENT_MPD = {
     "props": {"application.process.host": "odio-server"},
 }
 
+INPUT_STATUS = {
+    "devices": [
+        {"path": "/dev/input/event0", "name": "vc4-hdmi", "kind": "cec", "state": "active"},
+        {"path": "/dev/input/event2", "name": "gpio_ir_recv", "kind": "ir", "state": "active"},
+    ],
+    "bindings": [
+        {"key": "KEY_PLAYPAUSE", "action": "player.playpause"},
+        {"key": "KEY_RED", "action": "service.restart", "unit": "kodi.service"},
+    ],
+}
+
 AUDIO_PROCESSING = [
     {"name": "mono", "state": "disabled"},
     {"name": "network_sink", "state": "active"},
@@ -153,6 +164,7 @@ class FakeOdio:
             "api_version": "1.2.3",
             "backends": {
                 "bluetooth": True,
+                "input": True,
                 "mpris": True,
                 "power": True,
                 "pulseaudio": True,
@@ -162,6 +174,10 @@ class FakeOdio:
             },
         }
         self.power = {"reboot": True, "power_off": False}
+        self.input = {
+            "devices": [dict(d) for d in INPUT_STATUS["devices"]],
+            "bindings": [dict(b) for b in INPUT_STATUS["bindings"]],
+        }
         self.players = [dict(PLAYER_SPOTIFY)]
         self.tracklists: dict[str, Any] = {PLAYER_SPOTIFY["bus_name"]: dict(TRACKLIST_SPOTIFY)}
         self.audio_server = {
@@ -198,6 +214,7 @@ class FakeOdio:
         r = app.router
         r.add_get("/server", self._json(lambda: self.server_info))
         r.add_get("/power", self._json(lambda: self.power))
+        r.add_get("/input", self._json(lambda: self.input))
         r.add_get("/players", self._json(lambda: self.players))
         r.add_get("/players/{player}/tracklist", self._tracklist_handler)
         r.add_get("/audio", self._audio_handler)

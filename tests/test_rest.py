@@ -150,6 +150,14 @@ async def test_processing_commands(fake):
     ]
 
 
+async def test_get_input(fake):
+    async with OdioClient(fake.url) as client:
+        status = await client.get_input()
+    assert [d.name for d in status.devices] == ["vc4-hdmi", "gpio_ir_recv"]
+    assert status.devices[0].kind == "cec"
+    assert status.bindings[1].action == "service.restart"
+
+
 async def test_get_upgrade_none(fake):
     fake.upgrade = None
     async with OdioClient(fake.url) as client:

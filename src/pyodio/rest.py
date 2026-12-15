@@ -22,6 +22,7 @@ from .models import (
     AudioSnapshot,
     BluetoothDeviceState,
     BluetoothState,
+    InputStatus,
     PlayerState,
     PowerCapabilities,
     ProcessingFeatureState,
@@ -116,6 +117,11 @@ class OdioClient:
     # ------------------------------------------------------------- server
     async def get_server_info(self) -> ServerInfo:
         return ServerInfo.from_dict(await self._get("/server"))
+
+    # -------------------------------------------------------------- input
+    async def get_input(self) -> InputStatus:
+        """Handled remote-control devices and key bindings (odio-api 0.18+)."""
+        return InputStatus.from_dict(await self._get("/input") or {})
 
     # -------------------------------------------------------------- power
     async def get_power_capabilities(self) -> PowerCapabilities:

@@ -46,6 +46,30 @@ class ProcessingStatus(StrEnum):
     ERROR = "error"
 
 
+class InputDeviceKind(StrEnum):
+    """How odio-api recognised an input device."""
+
+    IR = "ir"
+    CEC = "cec"
+    GPIO = "gpio"
+    FORCED = "forced"
+
+
+class InputDeviceStatus(StrEnum):
+    """Lifecycle of a handled input device."""
+
+    OPENING = "opening"
+    ACTIVE = "active"
+    DENIED = "denied"
+
+
+class KeyState(StrEnum):
+    """Key transitions published by ``input.key``."""
+
+    PRESSED = "pressed"
+    RELEASED = "released"
+
+
 class UpgradeRunStateValue(StrEnum):
     """States of an upgrade run."""
 
@@ -87,6 +111,7 @@ class Backends:
     """Which odio-api backends are enabled on the server."""
 
     bluetooth: bool = False
+    input: bool = False
     mpris: bool = False
     power: bool = False
     pulseaudio: bool = False
@@ -98,6 +123,7 @@ class Backends:
     def from_dict(cls, data: dict[str, Any]) -> Backends:
         return cls(
             bluetooth=bool(data.get("bluetooth", False)),
+            input=bool(data.get("input", False)),
             mpris=bool(data.get("mpris", False)),
             power=bool(data.get("power", False)),
             pulseaudio=bool(data.get("pulseaudio", False)),
@@ -436,6 +462,81 @@ class AudioSnapshot:
             clients=[AudioClientState.from_dict(c) for c in data.get("clients") or []],
             outputs=[AudioOutputState.from_dict(o) for o in data.get("outputs") or []],
             processing=[ProcessingFeatureState.from_dict(f) for f in data.get("processing") or []],
+        )
+
+
+@dataclass(slots=True)
+class InputDeviceState:
+    """A remote-control input device handled by odio-api (0.18+).
+
+    The JSON ``state`` key is exposed as ``status``.
+    """
+
+    path: str = ""
+    name: str = ""
+    kind: str = ""
+    status: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InputDeviceState:
+        return cls(
+            path=data.get("path", ""),
+            name=data.get("name", ""),
+            kind=data.get("kind", ""),
+            status=data.get("state", ""),
+        )
+
+
+@dataclass(slots=True)
+class InputBinding:
+    """A key bound to an action, ``unit`` set for service actions."""
+
+    key: str = ""
+    action: str = ""
+    unit: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InputBinding:
+        return cls(key=data.get("key", ""), action=data.get("action", ""), unit=data.get("unit", ""))
+
+
+@dataclass(slots=True)
+class InputStatus:
+    """Response of ``GET /input``: handled devices and effective bindings."""
+
+    devices: list[InputDeviceState] = field(default_factory=list)
+    bindings: list[InputBinding] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InputStatus:
+        return cls(
+            devices=[InputDeviceState.from_dict(d) for d in data.get("devices") or []],
+            bindings=[InputBinding.from_dict(b) for b in data.get("bindings") or []],
+        )
+
+
+@dataclass(slots=True)
+class InputKeyEvent:
+    """Payload of ``input.key``: a bound key pressed or released on a device."""
+
+    device: str = ""
+    key: str = ""
+    code: int = 0
+    state: str = KeyState.PRESSED
+    action: str = ""
+
+    @property
+    def pressed(self) -> bool:
+        return self.state == KeyState.PRESSED
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InputKeyEvent:
+        return cls(
+            device=data.get("device", ""),
+            key=data.get("key", ""),
+            code=int(data.get("code", 0)),
+            state=data.get("state", KeyState.PRESSED),
+            action=data.get("action", ""),
         )
 
 
