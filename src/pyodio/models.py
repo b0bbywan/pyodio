@@ -38,6 +38,14 @@ class ServiceScope(StrEnum):
     USER = "user"
 
 
+class ProcessingStatus(StrEnum):
+    """States of an audio processing feature."""
+
+    DISABLED = "disabled"
+    ACTIVE = "active"
+    ERROR = "error"
+
+
 class UpgradeRunStateValue(StrEnum):
     """States of an upgrade run."""
 
@@ -388,12 +396,38 @@ class AudioOutputState:
 
 
 @dataclass(slots=True)
+class ProcessingFeatureState:
+    """An audio processing feature (odio-api 0.19+).
+
+    ``name`` is ``mono``, ``network_sink`` or ``zeroconf_discover``; ``error``
+    explains an ``error`` status.
+    """
+
+    name: str = ""
+    status: str = ProcessingStatus.DISABLED
+    error: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ProcessingFeatureState:
+        return cls(
+            name=data.get("name", ""),
+            status=data.get("state", ProcessingStatus.DISABLED),
+            error=data.get("error", ""),
+        )
+
+
+@dataclass(slots=True)
 class AudioSnapshot:
-    """Response of ``GET /audio`` — the unified audio state."""
+    """Response of ``GET /audio`` — the unified audio state.
+
+    ``processing`` is only sent when the server has audio processing
+    configured (odio-api 0.19+); it stays empty otherwise.
+    """
 
     kind: str = ""
     clients: list[AudioClientState] = field(default_factory=list)
     outputs: list[AudioOutputState] = field(default_factory=list)
+    processing: list[ProcessingFeatureState] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AudioSnapshot:
@@ -401,6 +435,7 @@ class AudioSnapshot:
             kind=data.get("kind", ""),
             clients=[AudioClientState.from_dict(c) for c in data.get("clients") or []],
             outputs=[AudioOutputState.from_dict(o) for o in data.get("outputs") or []],
+            processing=[ProcessingFeatureState.from_dict(f) for f in data.get("processing") or []],
         )
 
 

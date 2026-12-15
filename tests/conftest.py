@@ -68,6 +68,12 @@ AUDIO_CLIENT_MPD = {
     "props": {"application.process.host": "odio-server"},
 }
 
+AUDIO_PROCESSING = [
+    {"name": "mono", "state": "disabled"},
+    {"name": "network_sink", "state": "active"},
+    {"name": "zeroconf_discover", "state": "error", "error": "module-zeroconf-discover failed to load"},
+]
+
 AUDIO_OUTPUT_ALSA = {
     "id": 1,
     "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
@@ -166,6 +172,8 @@ class FakeOdio:
         }
         self.audio_clients = [dict(AUDIO_CLIENT_MPD)]
         self.audio_outputs = [dict(AUDIO_OUTPUT_ALSA), dict(AUDIO_OUTPUT_USB)]
+        # None = processing not configured: no /audio/processing, no key in /audio.
+        self.audio_processing: list[dict[str, Any]] | None = None
         self.services = [dict(SERVICE_MPD)]
         self.bluetooth = dict(BLUETOOTH_STATE)
         self.upgrade: dict[str, Any] | None = dict(UPGRADE_STATUS)
@@ -196,6 +204,7 @@ class FakeOdio:
         r.add_get("/audio/server", self._json(lambda: self.audio_server))
         r.add_get("/audio/clients", self._json(lambda: self.audio_clients))
         r.add_get("/audio/outputs", self._json(lambda: self.audio_outputs))
+        r.add_get("/audio/processing", self._processing_handler)
         r.add_get("/services", self._json(lambda: self.services))
         r.add_get("/bluetooth", self._json(lambda: self.bluetooth))
         r.add_get("/bluetooth/devices", self._json(lambda: self.bluetooth["known_devices"]))
@@ -219,9 +228,19 @@ class FakeOdio:
     async def _audio_handler(self, request: web.Request) -> web.Response:
         if self.legacy_audio:
             return web.Response(status=404, text="404 page not found")
-        return web.json_response(
-            {"kind": self.audio_server["kind"], "clients": self.audio_clients, "outputs": self.audio_outputs}
-        )
+        audio: dict[str, Any] = {
+            "kind": self.audio_server["kind"],
+            "clients": self.audio_clients,
+            "outputs": self.audio_outputs,
+        }
+        if self.audio_processing is not None:
+            audio["processing"] = self.audio_processing
+        return web.json_response(audio)
+
+    async def _processing_handler(self, request: web.Request) -> web.Response:
+        if self.audio_processing is None:
+            return web.Response(status=404, text="404 page not found")
+        return web.json_response(self.audio_processing)
 
     async def _post_handler(self, request: web.Request) -> web.Response:
         text = await request.text()

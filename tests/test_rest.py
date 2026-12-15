@@ -1,7 +1,7 @@
 """Low-level REST client tests against the fake server."""
 
 import pytest
-from conftest import eventually  # noqa: F401  (fixture module import)
+from conftest import AUDIO_PROCESSING, eventually  # noqa: F401  (fixture module import)
 
 from pyodio import LoopStatus, OdioApiError, OdioClient, OdioConnectionError
 
@@ -117,6 +117,37 @@ async def test_get_audio_legacy_fallback(fake):
     assert snapshot.kind == "pipewire"
     assert snapshot.clients[0].app == "Music Player Daemon"
     assert snapshot.outputs[0].default is True
+
+
+async def test_get_audio_processing(fake):
+    async with OdioClient(fake.url) as client:
+        # Not configured: no processing in /audio, 404 on /audio/processing.
+        assert (await client.get_audio()).processing == []
+        with pytest.raises(OdioApiError) as err:
+            await client.get_audio_processing()
+        assert err.value.status == 404
+
+        fake.audio_processing = [dict(f) for f in AUDIO_PROCESSING]
+        snapshot = await client.get_audio()
+        features = await client.get_audio_processing()
+    assert [f.name for f in snapshot.processing] == ["mono", "network_sink", "zeroconf_discover"]
+    assert features == snapshot.processing
+    assert features[1].status == "active"
+    assert features[2].error == "module-zeroconf-discover failed to load"
+
+
+async def test_processing_commands(fake):
+    fake.fail["/audio/processing/bogus/enable"] = (404, "unknown processing feature: bogus")
+    async with OdioClient(fake.url) as client:
+        await client.enable_processing("mono")
+        await client.disable_processing("network_sink")
+        with pytest.raises(OdioApiError) as err:
+            await client.enable_processing("bogus")
+    assert err.value.status == 404
+    assert [r[1] for r in fake.requests[:2]] == [
+        "/audio/processing/mono/enable",
+        "/audio/processing/network_sink/disable",
+    ]
 
 
 async def test_get_upgrade_none(fake):

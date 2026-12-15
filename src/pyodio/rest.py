@@ -24,6 +24,7 @@ from .models import (
     BluetoothState,
     PlayerState,
     PowerCapabilities,
+    ProcessingFeatureState,
     ServerInfo,
     ServiceState,
     TracklistState,
@@ -260,6 +261,16 @@ class OdioClient:
 
     async def set_output_volume(self, name: str, volume: float) -> None:
         await self._post(f"/audio/outputs/{_seg(name)}/volume", {"volume": _check_volume(volume)})
+
+    async def get_audio_processing(self) -> list[ProcessingFeatureState]:
+        """Audio processing features. ``404`` when processing is not configured."""
+        return [ProcessingFeatureState.from_dict(f) for f in await self._get("/audio/processing") or []]
+
+    async def enable_processing(self, feature: str) -> None:
+        await self._post(f"/audio/processing/{_seg(feature)}/enable")
+
+    async def disable_processing(self, feature: str) -> None:
+        await self._post(f"/audio/processing/{_seg(feature)}/disable")
 
     # ----------------------------------------------------------- services
     async def get_services(self) -> list[ServiceState]:

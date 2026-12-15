@@ -5,9 +5,12 @@ from datetime import UTC, datetime
 from conftest import BLUETOOTH_STATE, PLAYER_SPOTIFY, SERVICE_MPD, TRACKLIST_SPOTIFY, UPGRADE_STATUS
 
 from pyodio.models import (
+    AudioSnapshot,
     BluetoothState,
     PlayerState,
     PowerCapabilities,
+    ProcessingFeatureState,
+    ProcessingStatus,
     ServerInfo,
     ServiceState,
     TracklistState,
@@ -43,6 +46,19 @@ def test_power_capabilities_pre_reboot_required_server():
     assert power.reboot is True
     assert power.reboot_required is False
     assert power.reboot_required_by == []
+
+
+def test_processing_feature_state():
+    feature = ProcessingFeatureState.from_dict({"name": "mono", "state": "error", "error": "no default sink"})
+    assert feature.name == "mono"
+    assert feature.status == ProcessingStatus.ERROR
+    assert feature.error == "no default sink"
+    assert ProcessingFeatureState.from_dict({"name": "mono"}).status == ProcessingStatus.DISABLED
+
+
+def test_audio_snapshot_without_processing():
+    # Servers without processing configured (or < 0.19) omit the key.
+    assert AudioSnapshot.from_dict({"kind": "pulseaudio", "clients": [], "outputs": []}).processing == []
 
 
 def test_player_state_full():
