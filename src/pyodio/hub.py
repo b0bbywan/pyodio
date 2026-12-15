@@ -3,9 +3,9 @@
 :class:`OdioHub` connects once, snapshots the server state, then keeps it
 live through the SSE event stream (with automatic reconnection and
 resynchronization). State is exposed as entity objects — :class:`Player`,
-:class:`AudioClient`, :class:`AudioOutput`, :class:`Service`,
-:class:`BluetoothDevice` — that carry both the latest state and the
-commands that act on it::
+:class:`AudioClient`, :class:`AudioOutput`, :class:`ProcessingFeature`,
+:class:`Service`, :class:`BluetoothDevice` — that carry both the latest
+state and the commands that act on it::
 
     async with pyodio.connect("http://odio.local:8018") as odio:
         player = odio.players.find("spotify")
@@ -36,6 +36,8 @@ from .models import (
     PlayerCapabilities,
     PlayerState,
     PowerCapabilities,
+    ProcessingFeatureState,
+    ProcessingStatus,
     ServerInfo,
     ServiceState,
     Track,
@@ -59,6 +61,7 @@ EVENT_AUDIO_UPDATED = "audio.updated"
 EVENT_AUDIO_REMOVED = "audio.removed"
 EVENT_AUDIO_OUTPUT_UPDATED = "audio.output.updated"
 EVENT_AUDIO_OUTPUT_REMOVED = "audio.output.removed"
+EVENT_AUDIO_PROCESSING = "audio.processing.updated"
 EVENT_SERVICE_UPDATED = "service.updated"
 EVENT_BLUETOOTH_UPDATED = "bluetooth.updated"
 EVENT_BLUETOOTH_DISCOVERED = "bluetooth.discovered"
@@ -535,8 +538,46 @@ class AudioOutput:
         await self._hub.client.set_default_output(self.name)
 
 
+class ProcessingFeature:
+    """A live audio processing feature (odio-api 0.19+): mono, network_sink, zeroconf_discover."""
+
+    def __init__(self, hub: OdioHub, state: ProcessingFeatureState) -> None:
+        self._hub = hub
+        self.state = state
+
+    def __repr__(self) -> str:
+        return f"<ProcessingFeature {self.name!r} status={self.status}>"
+
+    @property
+    def name(self) -> str:
+        return self.state.name
+
+    @property
+    def status(self) -> str:
+        """``disabled``, ``active`` or ``error`` (see :class:`ProcessingStatus`)."""
+        return self.state.status
+
+    @property
+    def active(self) -> bool:
+        return self.state.status == ProcessingStatus.ACTIVE
+
+    @property
+    def error(self) -> str:
+        """Why the feature is in ``error`` status, empty otherwise."""
+        return self.state.error
+
+    async def enable(self) -> None:
+        await self._hub.client.enable_processing(self.name)
+
+    async def disable(self) -> None:
+        await self._hub.client.disable_processing(self.name)
+
+    async def set_enabled(self, enabled: bool) -> None:
+        await (self.enable() if enabled else self.disable())
+
+
 class Audio:
-    """Live audio state: master volume, application streams and outputs."""
+    """Live audio state: master volume, application streams, outputs and processing."""
 
     def __init__(self, hub: OdioHub) -> None:
         self._hub = hub
@@ -544,9 +585,11 @@ class Audio:
         self.server: AudioServerState | None = None
         self.clients: EntityMap[AudioClient] = EntityMap()
         self.outputs: EntityMap[AudioOutput] = EntityMap()
+        # Empty when the server has no audio processing configured.
+        self.processing: EntityMap[ProcessingFeature] = EntityMap()
 
     def on_change(self, listener: ChangeListener) -> Callable[[], None]:
-        """Subscribe to audio changes: listener(change, client_or_output)."""
+        """Subscribe to audio changes: listener(change, client_output_or_processing_feature)."""
         return self._notifier.subscribe(listener)
 
     @property
@@ -595,6 +638,7 @@ class Audio:
         self.server = server or AudioServerState(kind=snapshot.kind)
         self._merge(self.clients, snapshot.clients, AudioClient)
         self._merge(self.outputs, snapshot.outputs, AudioOutput)
+        self._merge(self.processing, snapshot.processing, ProcessingFeature)
 
     def _merge(self, entities: EntityMap[Any], states: list[Any], factory: type) -> None:
         seen = set()
@@ -633,6 +677,10 @@ class Audio:
                 output = self.outputs._items.pop(item.get("name", ""), None)
                 if output is not None:
                     self._notifier.notify(REMOVED, output)
+        elif event.type == EVENT_AUDIO_PROCESSING:
+            # Carries only the features whose state changed.
+            for item in _as_list(event.data):
+                self._upsert(self.processing, ProcessingFeatureState.from_dict(item), ProcessingFeature)
 
 
 # ------------------------------------------------------------------ systemd

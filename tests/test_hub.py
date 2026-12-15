@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import PLAYER_SPOTIFY, eventually
+from conftest import AUDIO_PROCESSING, PLAYER_SPOTIFY, eventually
 
 import pyodio
 from pyodio import OdioHub, OdioTimeoutError
@@ -242,6 +242,42 @@ async def test_audio_events_and_set_muted(fake):
 
         fake.push("audio.removed", {"name": "Playback Stream"})
         await eventually(lambda: "Playback Stream" not in odio.audio.clients)
+
+
+async def test_audio_processing_not_configured(fake):
+    async with pyodio.connect(fake.url) as odio:
+        assert len(odio.audio.processing) == 0
+
+
+async def test_audio_processing(fake):
+    fake.audio_processing = [dict(f) for f in AUDIO_PROCESSING]
+    async with pyodio.connect(fake.url) as odio:
+        await eventually(lambda: odio.connected)
+        assert set(odio.audio.processing) == {"mono", "network_sink", "zeroconf_discover"}
+        mono = odio.audio.processing["mono"]
+        assert not mono.active and mono.status == "disabled"
+        assert odio.audio.processing["network_sink"].active
+        assert odio.audio.processing["zeroconf_discover"].error == "module-zeroconf-discover failed to load"
+
+        await mono.set_enabled(True)
+        await odio.audio.processing["network_sink"].disable()
+        assert ("POST", "/audio/processing/mono/enable", None) in fake.requests
+        assert ("POST", "/audio/processing/network_sink/disable", None) in fake.requests
+
+        log = []
+        odio.audio.on_change(lambda change, entity: log.append((change, entity.name)))
+        # The event only carries the features that changed.
+        fake.push("audio.processing.updated", [{"name": "mono", "state": "active"}])
+        await eventually(lambda: mono.active)
+        assert log == [("updated", "mono")]
+        assert odio.audio.processing["network_sink"].active  # untouched
+
+        # A feature dropped from the server config disappears on resync.
+        fake.audio_processing = [{"name": "mono", "state": "active"}]
+        await odio._resync()
+        assert set(odio.audio.processing) == {"mono"}
+        assert ("removed", "network_sink") in log
+        assert odio.audio.processing["mono"] is mono  # same entity, updated in place
 
 
 async def test_master_set_muted_toggles(fake):
