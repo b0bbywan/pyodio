@@ -7,6 +7,7 @@ from conftest import BLUETOOTH_STATE, PLAYER_SPOTIFY, SERVICE_MPD, TRACKLIST_SPO
 from pyodio.models import (
     BluetoothState,
     PlayerState,
+    PowerCapabilities,
     ServerInfo,
     ServiceState,
     TracklistState,
@@ -26,6 +27,22 @@ def test_server_info():
     assert info.hostname == "box"
     assert info.backends.mpris is True
     assert info.backends.bluetooth is False
+
+
+def test_power_capabilities_reboot_required():
+    power = PowerCapabilities.from_dict(
+        {"reboot": True, "power_off": True, "reboot_required": True, "reboot_required_by": ["linux-image", "libc6"]}
+    )
+    assert power.reboot_required is True
+    assert power.reboot_required_by == ["linux-image", "libc6"]
+
+
+def test_power_capabilities_pre_reboot_required_server():
+    # odio-api < 0.18.2 only sends the two capabilities.
+    power = PowerCapabilities.from_dict({"reboot": True, "power_off": False})
+    assert power.reboot is True
+    assert power.reboot_required is False
+    assert power.reboot_required_by == []
 
 
 def test_player_state_full():
