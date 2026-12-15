@@ -45,6 +45,10 @@ packages = ["src/pyodio"]
 [tool.ruff]
 line-length = 120
 
+[tool.ruff.format]
+# Keep hand-aligned comments in README code blocks.
+exclude = ["*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

@@ -202,7 +202,7 @@ class PlayerState:
     def app_name(self) -> str:
         """Short application name derived from the MPRIS bus name."""
         if self.bus_name.startswith(MPRIS_BUS_PREFIX):
-            return self.bus_name[len(MPRIS_BUS_PREFIX):]
+            return self.bus_name[len(MPRIS_BUS_PREFIX) :]
         return self.bus_name
 
     @property

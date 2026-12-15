@@ -158,7 +158,12 @@ class FakeOdio:
         self.power = {"reboot": True, "power_off": False}
         self.players = [dict(PLAYER_SPOTIFY)]
         self.tracklists: dict[str, Any] = {PLAYER_SPOTIFY["bus_name"]: dict(TRACKLIST_SPOTIFY)}
-        self.audio_server = {"kind": "pipewire", "default_sink": AUDIO_OUTPUT_ALSA["name"], "volume": 0.5, "muted": False}
+        self.audio_server = {
+            "kind": "pipewire",
+            "default_sink": AUDIO_OUTPUT_ALSA["name"],
+            "volume": 0.5,
+            "muted": False,
+        }
         self.audio_clients = [dict(AUDIO_CLIENT_MPD)]
         self.audio_outputs = [dict(AUDIO_OUTPUT_ALSA), dict(AUDIO_OUTPUT_USB)]
         self.services = [dict(SERVICE_MPD)]

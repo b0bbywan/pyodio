@@ -92,9 +92,9 @@ async def stream_events(
             async for raw_line in resp.content:
                 line = raw_line.decode("utf-8").rstrip("\r\n")
                 if line.startswith("event:"):
-                    event_type = line[len("event:"):].strip()
+                    event_type = line[len("event:") :].strip()
                 elif line.startswith("data:"):
-                    data_lines.append(line[len("data:"):].strip())
+                    data_lines.append(line[len("data:") :].strip())
                 elif line == "" and event_type:
                     payload = "\n".join(data_lines)
                     try:
