@@ -50,8 +50,11 @@ async def test_player_commands_and_cover(fake):
         )
 
     assert ("POST", "/players/org.mpris.MediaPlayer2.spotify/play_pause", None) in fake.requests
-    assert ("POST", "/players/org.mpris.MediaPlayer2.spotify/position",
-            {"position": 5_000_000, "track_id": "/org/mpris/track/1"}) in fake.requests
+    assert (
+        "POST",
+        "/players/org.mpris.MediaPlayer2.spotify/position",
+        {"position": 5_000_000, "track_id": "/org/mpris/track/1"},
+    ) in fake.requests
 
 
 async def test_player_events_update_state(fake):
@@ -64,8 +67,10 @@ async def test_player_events_update_state(fake):
         fake.push("player.updated", {"data": paused, "emitted_at": 1770000000000})
         await eventually(lambda: not odio.players.find("spotify").is_playing)
 
-        fake.push("player.added", {"data": {"bus_name": "org.mpris.MediaPlayer2.vlc", "identity": "VLC"},
-                                   "emitted_at": 1770000000000})
+        fake.push(
+            "player.added",
+            {"data": {"bus_name": "org.mpris.MediaPlayer2.vlc", "identity": "VLC"}, "emitted_at": 1770000000000},
+        )
         await eventually(lambda: "org.mpris.MediaPlayer2.vlc" in odio.players)
 
         vlc = odio.players["org.mpris.MediaPlayer2.vlc"]
@@ -82,10 +87,17 @@ async def test_player_position_beacon(fake):
     async with pyodio.connect(fake.url) as odio:
         await eventually(lambda: odio.connected)
         emitted_ms = int(datetime.now(UTC).timestamp() * 1000)
-        fake.push("player.position", [
-            {"bus_name": "org.mpris.MediaPlayer2.spotify", "track_id": "/org/mpris/track/1",
-             "position": 60_000_000, "emitted_at": emitted_ms},
-        ])
+        fake.push(
+            "player.position",
+            [
+                {
+                    "bus_name": "org.mpris.MediaPlayer2.spotify",
+                    "track_id": "/org/mpris/track/1",
+                    "position": 60_000_000,
+                    "emitted_at": emitted_ms,
+                },
+            ],
+        )
         player = odio.players.find("spotify")
         await eventually(lambda: player.state.position == 60_000_000)
         # Extrapolated position is at or after the beacon, but within the track.
@@ -107,20 +119,24 @@ async def test_tracklist_event_updates_state(fake):
         changes = []
         odio.players.on_change(lambda change, p: changes.append((change, p.bus_name)))
 
-        fake.push("player.tracklist.updated", {
-            "bus_name": "org.mpris.MediaPlayer2.spotify",
-            "can_edit_tracks": False,
-            "tracks": [{"track_id": "/org/mpris/track/9", "metadata": {"xesam:title": "Song Nine"}}],
-            "emitted_at": 1770000000000,
-        })
+        fake.push(
+            "player.tracklist.updated",
+            {
+                "bus_name": "org.mpris.MediaPlayer2.spotify",
+                "can_edit_tracks": False,
+                "tracks": [{"track_id": "/org/mpris/track/9", "metadata": {"xesam:title": "Song Nine"}}],
+                "emitted_at": 1770000000000,
+            },
+        )
         player = odio.players.find("spotify")
         await eventually(lambda: [t.track_id for t in player.tracks] == ["/org/mpris/track/9"])
         assert player.can_edit_tracks is False
         assert ("tracklist", "org.mpris.MediaPlayer2.spotify") in changes
 
         # A player.updated event replaces the state but keeps the tracklist.
-        fake.push("player.updated", {"data": dict(PLAYER_SPOTIFY, playback_status="Paused"),
-                                     "emitted_at": 1770000000000})
+        fake.push(
+            "player.updated", {"data": dict(PLAYER_SPOTIFY, playback_status="Paused"), "emitted_at": 1770000000000}
+        )
         await eventually(lambda: not player.is_playing)
         assert [t.title for t in player.tracks] == ["Song Nine"]
 
@@ -128,15 +144,23 @@ async def test_tracklist_event_updates_state(fake):
 async def test_tracklist_event_implies_support(fake):
     async with pyodio.connect(fake.url) as odio:
         await eventually(lambda: odio.connected)
-        fake.push("player.added", {"data": {"bus_name": "org.mpris.MediaPlayer2.vlc", "identity": "VLC"},
-                                   "emitted_at": 1770000000000})
+        fake.push(
+            "player.added",
+            {"data": {"bus_name": "org.mpris.MediaPlayer2.vlc", "identity": "VLC"}, "emitted_at": 1770000000000},
+        )
         await eventually(lambda: "org.mpris.MediaPlayer2.vlc" in odio.players)
         vlc = odio.players["org.mpris.MediaPlayer2.vlc"]
         assert vlc.tracklist_supported is False
 
-        fake.push("player.tracklist.updated", {"bus_name": "org.mpris.MediaPlayer2.vlc",
-                                               "can_edit_tracks": True, "tracks": [],
-                                               "emitted_at": 1770000000000})
+        fake.push(
+            "player.tracklist.updated",
+            {
+                "bus_name": "org.mpris.MediaPlayer2.vlc",
+                "can_edit_tracks": True,
+                "tracks": [],
+                "emitted_at": 1770000000000,
+            },
+        )
         await eventually(lambda: vlc.tracklist_supported)
         assert vlc.tracks == []
 
@@ -151,9 +175,11 @@ async def test_tracklist_commands(fake):
 
     prefix = "/players/org.mpris.MediaPlayer2.spotify/tracklist"
     assert ("POST", f"{prefix}/goto/%2Forg%2Fmpris%2Ftrack%2F2", None) in fake.requests
-    assert ("POST", f"{prefix}/add",
-            {"uri": "file:///music/song.flac", "after_track": "/org/mpris/track/1", "set_as_current": True}
-            ) in fake.requests
+    assert (
+        "POST",
+        f"{prefix}/add",
+        {"uri": "file:///music/song.flac", "after_track": "/org/mpris/track/1", "set_as_current": True},
+    ) in fake.requests
     assert ("POST", f"{prefix}/remove/%2Forg%2Fmpris%2Ftrack%2F1", None) in fake.requests
 
 
@@ -203,10 +229,14 @@ async def test_audio_events_and_set_muted(fake):
         fake.push("audio.updated", {"id": 7, "name": "Playback Stream", "muted": True, "volume": 0.6})
         await eventually(lambda: client.muted)
 
-        fake.push("audio.output.updated", {"id": 2, "name": "alsa_output.usb-DAC.analog-stereo",
-                                           "volume": 0.9, "default": True})
-        fake.push("audio.output.updated", {"id": 1, "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
-                                           "volume": 0.5, "default": False})
+        fake.push(
+            "audio.output.updated",
+            {"id": 2, "name": "alsa_output.usb-DAC.analog-stereo", "volume": 0.9, "default": True},
+        )
+        fake.push(
+            "audio.output.updated",
+            {"id": 1, "name": "alsa_output.pci-0000_00_1f.3.analog-stereo", "volume": 0.5, "default": False},
+        )
         await eventually(lambda: odio.audio.default_output.name == "alsa_output.usb-DAC.analog-stereo")
         assert odio.audio.volume == 0.9
 
@@ -229,8 +259,10 @@ async def test_service_events_and_commands(fake):
         await service.restart()
         assert ("POST", "/services/user/mpd.service/restart", None) in fake.requests
 
-        fake.push("service.updated", {"name": "mpd.service", "scope": "user", "running": False,
-                                      "enabled": True, "exists": True})
+        fake.push(
+            "service.updated",
+            {"name": "mpd.service", "scope": "user", "running": False, "enabled": True, "exists": True},
+        )
         await eventually(lambda: not service.running)
 
 
@@ -263,8 +295,7 @@ async def test_upgrade_progress_events(fake):
         await eventually(lambda: odio.upgrade.progress_percent == 100)
         assert odio.upgrade.in_progress
         # ...until the lifecycle snapshot lands; terminal "idle" means success.
-        fake.push("upgrade.info", {"state": "idle", "origin": "systemd",
-                                   "finished_at": "2026-07-11T09:05:00Z"})
+        fake.push("upgrade.info", {"state": "idle", "origin": "systemd", "finished_at": "2026-07-11T09:05:00Z"})
         await eventually(lambda: not odio.upgrade.in_progress)
         assert odio.upgrade.status.run.state == "idle"
         assert odio.upgrade.available is False
@@ -287,8 +318,7 @@ async def test_upgrade_lifecycle_failure_keeps_availability(fake):
         await eventually(lambda: odio.upgrade.progress_percent == 40)
         # Lifecycle "running" keeps script-reported progress.
         fake.push("upgrade.info", {"state": "running", "origin": "socket"})
-        fake.push("upgrade.info", {"state": "failed", "origin": "socket",
-                                   "finished_at": "2026-07-11T09:05:00Z"})
+        fake.push("upgrade.info", {"state": "failed", "origin": "socket", "finished_at": "2026-07-11T09:05:00Z"})
         await eventually(lambda: not odio.upgrade.in_progress)
         assert ("updated", 40, "running") in log
         assert odio.upgrade.status.run.state == "failed"
@@ -318,8 +348,15 @@ async def test_start_survives_unreachable_server():
 
 
 async def test_backend_gating(fake):
-    fake.server_info["backends"] = {"mpris": True, "pulseaudio": False, "systemd": False,
-                                    "bluetooth": False, "power": False, "upgrade": False, "zeroconf": False}
+    fake.server_info["backends"] = {
+        "mpris": True,
+        "pulseaudio": False,
+        "systemd": False,
+        "bluetooth": False,
+        "power": False,
+        "upgrade": False,
+        "zeroconf": False,
+    }
     async with pyodio.connect(fake.url) as odio:
         assert len(odio.players) == 1
         assert odio.audio.server is None

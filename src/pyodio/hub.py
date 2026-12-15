@@ -974,7 +974,7 @@ class Upgrade:
         # Raw script line; the run is closed by the lifecycle upgrade.info
         # the server derives from it (or from the systemd unit result).
         elif kind == "end" and data.get("success"):
-                run.percent = 100
+            run.percent = 100
         self._notifier.notify(PROGRESS, self)
 
 
