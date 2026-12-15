@@ -27,6 +27,9 @@ jobs:
       - name: ruff
         if: always()
         run: uv run ruff check .
+      - name: ruff format
+        if: always()
+        run: uv run ruff format --check .
       - name: mypy
         if: always()
         run: uv run mypy src
