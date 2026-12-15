@@ -32,7 +32,7 @@
 
 Async Python client for [odio-api](https://github.com/b0bbywan/go-odio-api) — the universal remote for your Linux multimedia server.
 
-pyodio gives you a **high-level, stateful, event-driven API**: connect once, and the library keeps a live mirror of the server state (MPRIS players, audio streams and outputs, systemd services, Bluetooth, upgrades) through the odio-api SSE stream, with automatic reconnection and resynchronization. Every entity carries both its current state and the commands that act on it.
+pyodio gives you a **high-level, stateful, event-driven API**: connect once, and the library keeps a live mirror of the server state (MPRIS players, audio streams and outputs, systemd services, Bluetooth, remote controls, upgrades) through the odio-api SSE stream, with automatic reconnection and resynchronization. Every entity carries both its current state and the commands that act on it.
 
 ## Install
 
@@ -91,10 +91,11 @@ The URL defaults to `http://localhost:8018`; `pyodio.connect()` also works with 
 | `odio.audio` | master `volume`/`muted`, `clients`, `outputs`, `default_output`, `processing` | `set_volume`, `set_muted`, per-client/output volume & mute, `make_default()`, processing `enable()`/`disable()` |
 | `odio.services` | `Service` entities by `scope/name` | `start/stop/restart/enable/disable` |
 | `odio.bluetooth` | adapter state + `devices` by MAC | `power_up/down`, `pairing_mode`, `scan`, `connect/disconnect` |
+| `odio.input` | remote-control `devices` by node path, key `bindings` | none, read-only |
 | `odio.power` | `can_reboot`, `can_power_off`, `reboot_required`, `reboot_required_by` | `reboot()`, `power_off()` |
 | `odio.upgrade` | `available`, versions, live `progress_percent` | `check()`, `start()` |
 
-Only the domains whose backend is enabled server-side (`odio.backends`) are populated.
+Only the domains whose backend is enabled server-side (`odio.backends`) are populated. A backend turned off across a server restart has its domain emptied at the next resync: its entities fire `removed`.
 
 Niceties handled for you:
 
@@ -108,7 +109,9 @@ Subscriptions (all return an unsubscribe callable, listeners must not block):
 odio.players.on_change(cb)        # cb(change, player)   change: added/updated/removed/position/tracklist
 odio.audio.on_change(cb)          # cb(change, client, output or processing feature)
 odio.services.on_change(cb)
-odio.bluetooth.on_change(cb)      # includes "discovered" during scans
+odio.bluetooth.on_change(cb)      # includes "discovered" during scans, "removed" if the backend goes away
+odio.input.on_change(cb)          # remote devices plugged, unplugged or changing state
+odio.input.on_key(cb)             # cb(InputKeyEvent) for bound keys pressed/released
 odio.power.on_change(cb)          # capabilities / reboot_required changes
 odio.upgrade.on_change(cb)        # includes "progress" during upgrades
 odio.on_event(cb)                 # every raw SSE event (pyodio.OdioEvent)
