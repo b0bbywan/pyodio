@@ -4,8 +4,8 @@
 live through the SSE event stream (with automatic reconnection and
 resynchronization). State is exposed as entity objects — :class:`Player`,
 :class:`AudioClient`, :class:`AudioOutput`, :class:`ProcessingFeature`,
-:class:`Service`, :class:`BluetoothDevice` — that carry both the latest
-state and the commands that act on it::
+:class:`Service`, :class:`BluetoothDevice`, :class:`InputDevice` — that
+carry both the latest state and the commands that act on it::
 
     async with pyodio.connect("http://odio.local:8018") as odio:
         player = odio.players.find("spotify")
@@ -32,6 +32,11 @@ from .models import (
     Backends,
     BluetoothDeviceState,
     BluetoothState,
+    InputBinding,
+    InputDeviceState,
+    InputDeviceStatus,
+    InputKeyEvent,
+    InputStatus,
     PlaybackStatus,
     PlayerCapabilities,
     PlayerState,
@@ -65,6 +70,8 @@ EVENT_AUDIO_PROCESSING = "audio.processing.updated"
 EVENT_SERVICE_UPDATED = "service.updated"
 EVENT_BLUETOOTH_UPDATED = "bluetooth.updated"
 EVENT_BLUETOOTH_DISCOVERED = "bluetooth.discovered"
+EVENT_INPUT_KEY = "input.key"
+EVENT_INPUT_UPDATED = "input.updated"
 EVENT_POWER_ACTION = "power.action"
 EVENT_POWER_UPDATED = "power.updated"
 EVENT_UPGRADE_INFO = "upgrade.info"
@@ -884,6 +891,93 @@ class Bluetooth:
                 self._upsert(BluetoothDeviceState.from_dict(item), DISCOVERED)
 
 
+# -------------------------------------------------------------------- input
+
+
+class InputDevice:
+    """A remote-control device handled by the node (IR, HDMI-CEC, GPIO, forced)."""
+
+    def __init__(self, hub: OdioHub, state: InputDeviceState) -> None:
+        self._hub = hub
+        self.state = state
+
+    def __repr__(self) -> str:
+        return f"<InputDevice {self.name!r} kind={self.kind} status={self.status}>"
+
+    @property
+    def path(self) -> str:
+        return self.state.path
+
+    @property
+    def name(self) -> str:
+        return self.state.name
+
+    @property
+    def kind(self) -> str:
+        """``ir``, ``cec``, ``gpio`` or ``forced`` (see :class:`InputDeviceKind`)."""
+        return self.state.kind
+
+    @property
+    def status(self) -> str:
+        """``opening``, ``active`` or ``denied`` (see :class:`InputDeviceStatus`)."""
+        return self.state.status
+
+    @property
+    def active(self) -> bool:
+        return self.state.status == InputDeviceStatus.ACTIVE
+
+
+class Input:
+    """Remote controls handled by the node: devices, key bindings, key presses."""
+
+    def __init__(self, hub: OdioHub) -> None:
+        self._hub = hub
+        self._notifier = _Notifier()
+        self._key_notifier = _Notifier()
+        self.devices: EntityMap[InputDevice] = EntityMap()
+        self.bindings: list[InputBinding] = []
+
+    def on_change(self, listener: ChangeListener) -> Callable[[], None]:
+        """Subscribe to device changes: listener(change, device)."""
+        return self._notifier.subscribe(listener)
+
+    def on_key(self, listener: Callable[[InputKeyEvent], None]) -> Callable[[], None]:
+        """Subscribe to bound keys pressed or released: listener(event).
+
+        Only keys with a binding are published by the server, and held-key
+        auto-repeat is not.
+        """
+        return self._key_notifier.subscribe(lambda _change, event: listener(event))
+
+    def _set_status(self, status: InputStatus) -> None:
+        self.bindings = list(status.bindings)
+        self._merge(status.devices, notify_unchanged=True)
+
+    def _merge(self, states: list[InputDeviceState], *, notify_unchanged: bool) -> None:
+        seen = set()
+        for state in states:
+            seen.add(state.path)
+            device = self.devices._items.get(state.path)
+            if device is None:
+                device = InputDevice(self._hub, state)
+                self.devices._items[state.path] = device
+                self._notifier.notify(ADDED, device)
+            elif notify_unchanged or device.state != state:
+                device.state = state
+                self._notifier.notify(UPDATED, device)
+        for path in list(self.devices._items):
+            if path not in seen:
+                self._notifier.notify(REMOVED, self.devices._items.pop(path))
+
+    def _handle_event(self, event: OdioEvent) -> None:
+        if event.type == EVENT_INPUT_UPDATED:
+            # Carries the full device list: only report what changed.
+            self._merge([InputDeviceState.from_dict(d) for d in _as_list(event.data)], notify_unchanged=False)
+        elif event.type == EVENT_INPUT_KEY:
+            for item in _as_list(event.data):
+                self._key_notifier.notify(EVENT_INPUT_KEY, InputKeyEvent.from_dict(item))
+
+
 # -------------------------------------------------------------------- power
 
 
@@ -1088,6 +1182,7 @@ class OdioHub:
         self.audio = Audio(self)
         self.services = Services(self)
         self.bluetooth = Bluetooth(self)
+        self.input = Input(self)
         self.power = Power(self)
         self.upgrade = Upgrade(self)
 
@@ -1166,6 +1261,8 @@ class OdioHub:
                     raise
         if backends.bluetooth:
             self.bluetooth._set_state(await self.client.get_bluetooth())
+        if backends.input:
+            self.input._set_status(await self.client.get_input())
         if backends.power:
             try:
                 self.power._set_capabilities(await self.client.get_power_capabilities())
@@ -1184,6 +1281,8 @@ class OdioHub:
             self.services._handle_event(event)
         elif event.type.startswith("bluetooth."):
             self.bluetooth._handle_event(event)
+        elif event.type.startswith("input."):
+            self.input._handle_event(event)
         elif event.type.startswith("power."):
             self.power._handle_event(event)
         elif event.type.startswith("upgrade."):

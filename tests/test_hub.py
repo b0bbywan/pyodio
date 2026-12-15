@@ -280,6 +280,72 @@ async def test_audio_processing(fake):
         assert odio.audio.processing["mono"] is mono  # same entity, updated in place
 
 
+async def test_input_snapshot(fake):
+    async with pyodio.connect(fake.url) as odio:
+        assert odio.backends.input is True
+        assert set(odio.input.devices) == {"/dev/input/event0", "/dev/input/event2"}
+        cec = odio.input.devices["/dev/input/event0"]
+        assert (cec.name, cec.kind, cec.status, cec.active) == ("vc4-hdmi", "cec", "active", True)
+        assert [(b.key, b.action, b.unit) for b in odio.input.bindings] == [
+            ("KEY_PLAYPAUSE", "player.playpause", ""),
+            ("KEY_RED", "service.restart", "kodi.service"),
+        ]
+
+
+async def test_input_updated_events(fake):
+    async with pyodio.connect(fake.url) as odio:
+        await eventually(lambda: odio.connected)
+        cec = odio.input.devices["/dev/input/event0"]
+        log = []
+        odio.input.on_change(lambda change, device: log.append((change, device.path, device.status)))
+
+        # Full list each time: a remote is plugged in and opening, the IR receiver is gone.
+        fake.push(
+            "input.updated",
+            [
+                {"path": "/dev/input/event0", "name": "vc4-hdmi", "kind": "cec", "state": "active"},
+                {"path": "/dev/input/event5", "name": "K400", "kind": "forced", "state": "opening"},
+            ],
+        )
+        await eventually(lambda: "/dev/input/event5" in odio.input.devices)
+        assert "/dev/input/event2" not in odio.input.devices
+        # The unchanged CEC adapter is not reported.
+        assert sorted(log) == [("added", "/dev/input/event5", "opening"), ("removed", "/dev/input/event2", "active")]
+
+        fake.push(
+            "input.updated",
+            [
+                {"path": "/dev/input/event0", "name": "vc4-hdmi", "kind": "cec", "state": "active"},
+                {"path": "/dev/input/event5", "name": "K400", "kind": "forced", "state": "denied"},
+            ],
+        )
+        await eventually(lambda: odio.input.devices["/dev/input/event5"].status == "denied")
+        assert log[-1] == ("updated", "/dev/input/event5", "denied")
+        assert odio.input.devices["/dev/input/event0"] is cec
+
+        fake.push("input.updated", [])
+        await eventually(lambda: len(odio.input.devices) == 0)
+
+
+async def test_input_key_events(fake):
+    async with pyodio.connect(fake.url) as odio:
+        await eventually(lambda: odio.connected)
+        keys = []
+        unsubscribe = odio.input.on_key(lambda event: keys.append((event.key, event.pressed, event.action)))
+
+        payload = {"device": "vc4-hdmi", "key": "KEY_PLAYPAUSE", "code": 164, "action": "player.playpause"}
+        fake.push("input.key", dict(payload, state="pressed"))
+        fake.push("input.key", dict(payload, state="released"))
+        await eventually(lambda: len(keys) == 2)
+        assert keys == [("KEY_PLAYPAUSE", True, "player.playpause"), ("KEY_PLAYPAUSE", False, "player.playpause")]
+
+        unsubscribe()
+        fake.push("input.key", dict(payload, state="pressed"))
+        fake.push("input.updated", [])  # a later event proves the key one was dispatched
+        await eventually(lambda: len(odio.input.devices) == 0)
+        assert len(keys) == 2
+
+
 async def test_master_set_muted_toggles(fake):
     async with pyodio.connect(fake.url) as odio:
         await odio.audio.set_muted(False)  # already unmuted → no request
@@ -434,6 +500,7 @@ async def test_backend_gating(fake):
         assert len(odio.services) == 0
         assert odio.bluetooth.state is None
         assert odio.power.capabilities is None
+        assert len(odio.input.devices) == 0
         assert odio.upgrade.status is None
 
 
