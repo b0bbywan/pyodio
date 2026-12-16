@@ -516,6 +516,46 @@ async def test_backend_gating(fake):
         assert odio.upgrade.status is None
 
 
+async def test_resync_clears_backends_turned_off(fake):
+    async with pyodio.connect(fake.url) as odio:
+        player = odio.players.find("spotify")
+        log = []
+        for domain in (odio.players, odio.audio, odio.services, odio.bluetooth, odio.input, odio.power, odio.upgrade):
+            domain.on_change(lambda change, obj: log.append((change, type(obj).__name__)))
+
+        # The server restarts with every backend off.
+        fake.server_info["backends"] = dict.fromkeys(fake.server_info["backends"], False)
+        await odio._resync()
+
+        assert len(odio.players) == 0 and not player.available
+        assert odio.audio.server is None and odio.audio.kind == ""
+        assert len(odio.audio.clients) == len(odio.audio.outputs) == 0
+        assert len(odio.services) == 0
+        assert odio.bluetooth.state is None and len(odio.bluetooth.devices) == 0
+        assert len(odio.input.devices) == 0 and odio.input.bindings == []
+        assert odio.power.capabilities is None and not odio.power.can_reboot
+        assert odio.upgrade.status is None and not odio.upgrade.available
+        assert ("removed", "Player") in log
+        assert ("removed", "AudioClient") in log and ("removed", "AudioOutput") in log
+        assert ("removed", "Service") in log
+        assert ("removed", "BluetoothDevice") in log and ("updated", "Bluetooth") in log
+        assert ("removed", "InputDevice") in log
+        assert ("updated", "Power") in log and ("updated", "Upgrade") in log
+
+        # Nothing left to drop: a further resync stays silent.
+        log.clear()
+        await odio._resync()
+        assert log == []
+
+
+async def test_resync_clears_services_when_none_configured(fake):
+    async with pyodio.connect(fake.url) as odio:
+        assert len(odio.services) == 1
+        fake.services = None  # /services answers 404 once no unit is configured
+        await odio._resync()
+        assert len(odio.services) == 0
+
+
 async def test_resync_survives_power_failure(fake):
     # A hung or failing /power is optional decoration; it must not abort the
     # resync and keep every consumer disconnected.

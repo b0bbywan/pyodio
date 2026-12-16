@@ -647,6 +647,13 @@ class Audio:
         self._merge(self.outputs, snapshot.outputs, AudioOutput)
         self._merge(self.processing, snapshot.processing, ProcessingFeature)
 
+    def _clear(self) -> None:
+        """Drop everything: the backend is disabled on the server."""
+        self.server = None
+        for entities in (self.clients, self.outputs, self.processing):
+            for name in list(entities._items):
+                self._notifier.notify(REMOVED, entities._items.pop(name))
+
     def _merge(self, entities: EntityMap[Any], states: list[Any], factory: type) -> None:
         seen = set()
         for state in states:
@@ -873,6 +880,14 @@ class Bluetooth:
             self._upsert(device_state, DISCOVERED)
         self._notifier.notify(UPDATED, self)
 
+    def _clear(self) -> None:
+        """Drop the adapter and its devices: the backend is disabled on the server."""
+        for address in list(self.devices._items):
+            self._notifier.notify(REMOVED, self.devices._items.pop(address))
+        if self.state is not None:
+            self.state = None
+            self._notifier.notify(UPDATED, self)
+
     def _upsert(self, state: BluetoothDeviceState, change: str) -> None:
         device = self.devices._items.get(state.address)
         if device is None:
@@ -953,6 +968,10 @@ class Input:
         self.bindings = list(status.bindings)
         self._merge(status.devices, notify_unchanged=True)
 
+    def _clear(self) -> None:
+        """Drop devices and bindings: the backend is disabled on the server."""
+        self._set_status(InputStatus())
+
     def _merge(self, states: list[InputDeviceState], *, notify_unchanged: bool) -> None:
         seen = set()
         for state in states:
@@ -1021,6 +1040,12 @@ class Power:
         if capabilities is not None:
             self._notifier.notify(UPDATED, self)
 
+    def _clear(self) -> None:
+        """Forget the capabilities: the backend is disabled on the server."""
+        if self.capabilities is not None:
+            self.capabilities = None
+            self._notifier.notify(UPDATED, self)
+
     def _handle_event(self, event: OdioEvent) -> None:
         if event.type == EVENT_POWER_UPDATED:
             for item in _as_list(event.data):
@@ -1072,6 +1097,12 @@ class Upgrade:
     def _set_status(self, status: UpgradeStatus | None) -> None:
         self.status = status
         if status is not None:
+            self._notifier.notify(UPDATED, self)
+
+    def _clear(self) -> None:
+        """Forget the status: the backend is disabled on the server."""
+        if self.status is not None:
+            self.status = None
             self._notifier.notify(UPDATED, self)
 
     def _handle_event(self, event: OdioEvent) -> None:
@@ -1246,34 +1277,47 @@ class OdioHub:
         self._server = await self.client.get_server_info()
         backends = self._server.backends
 
+        # A backend can be turned off across a server restart: its domain is
+        # then emptied rather than left showing the last state it mirrored.
         if backends.mpris:
             self.players._set_snapshot(await self.client.get_players())
             await self.players._sync_tracklists()
+        else:
+            self.players._set_snapshot([])
         if backends.pulseaudio:
             server_state = await self.client.get_audio_server()
             self.audio._set_snapshot(await self.client.get_audio(), server_state)
+        else:
+            self.audio._clear()
+        services: list[ServiceState] = []
         if backends.systemd:
             try:
-                self.services._set_snapshot(await self.client.get_services())
+                services = await self.client.get_services()
             except OdioApiError as err:
                 # /services only exists when units are configured
                 if err.status != 404:
                     raise
+        self.services._set_snapshot(services)
         if backends.bluetooth:
             self.bluetooth._set_state(await self.client.get_bluetooth())
+        else:
+            self.bluetooth._clear()
         if backends.input:
             self.input._set_status(await self.client.get_input())
         else:
-            # Input can be turned off across a server restart: drop what was mirrored.
-            self.input._set_status(InputStatus())
+            self.input._clear()
         if backends.power:
             try:
                 self.power._set_capabilities(await self.client.get_power_capabilities())
             except OdioError:
                 # Optional decoration — a hung /power must not abort the resync.
                 self.power._set_capabilities(None)
+        else:
+            self.power._clear()
         if backends.upgrade:
             self.upgrade._set_status(await self.client.get_upgrade())
+        else:
+            self.upgrade._clear()
 
     def _handle_event(self, event: OdioEvent) -> None:
         if event.type.startswith("player."):
