@@ -14,6 +14,7 @@ from ..sse import DEFAULT_KEEPALIVE, EventStream, OdioEvent
 from ._base import _Notifier
 from .audio import Audio
 from .bluetooth import Bluetooth
+from .input import Input
 from .players import Players
 from .power import Power
 from .services import Services
@@ -54,6 +55,7 @@ class OdioHub:
         self.audio = Audio(self)
         self.services = Services(self)
         self.bluetooth = Bluetooth(self)
+        self.input = Input(self)
         self.power = Power(self)
         self.upgrade = Upgrade(self)
 
@@ -142,6 +144,10 @@ class OdioHub:
             self.bluetooth._set_state(await self.client.get_bluetooth())
         else:
             self.bluetooth._clear()
+        if backends.input:
+            self.input._set_status(await self.client.get_input())
+        else:
+            self.input._clear()
         if backends.power:
             try:
                 self.power._set_capabilities(await self.client.get_power_capabilities())
@@ -164,6 +170,8 @@ class OdioHub:
             self.services._handle_event(event)
         elif event.type.startswith("bluetooth."):
             self.bluetooth._handle_event(event)
+        elif event.type.startswith("input."):
+            self.input._handle_event(event)
         elif event.type.startswith("power."):
             self.power._handle_event(event)
         elif event.type.startswith("upgrade."):
