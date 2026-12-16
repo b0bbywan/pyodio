@@ -1263,6 +1263,9 @@ class OdioHub:
             self.bluetooth._set_state(await self.client.get_bluetooth())
         if backends.input:
             self.input._set_status(await self.client.get_input())
+        else:
+            # Input can be turned off across a server restart: drop what was mirrored.
+            self.input._set_status(InputStatus())
         if backends.power:
             try:
                 self.power._set_capabilities(await self.client.get_power_capabilities())

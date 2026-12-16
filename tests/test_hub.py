@@ -327,6 +327,18 @@ async def test_input_updated_events(fake):
         await eventually(lambda: len(odio.input.devices) == 0)
 
 
+async def test_input_disabled_after_restart(fake):
+    async with pyodio.connect(fake.url) as odio:
+        log = []
+        odio.input.on_change(lambda change, device: log.append((change, device.path)))
+
+        fake.server_info["backends"]["input"] = False
+        await odio._resync()
+        assert len(odio.input.devices) == 0
+        assert odio.input.bindings == []
+        assert sorted(log) == [("removed", "/dev/input/event0"), ("removed", "/dev/input/event2")]
+
+
 async def test_input_key_events(fake):
     async with pyodio.connect(fake.url) as odio:
         await eventually(lambda: odio.connected)
