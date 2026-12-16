@@ -60,6 +60,12 @@ class Upgrade:
         if status is not None:
             self._notifier.notify(UPDATED, self)
 
+    def _clear(self) -> None:
+        """Forget the status: the backend is disabled on the server."""
+        if self.status is not None:
+            self.status = None
+            self._notifier.notify(UPDATED, self)
+
     def _handle_event(self, event: OdioEvent) -> None:
         if event.type == EVENT_UPGRADE_INFO:
             for item in _as_list(event.data):

@@ -56,6 +56,12 @@ class Power:
         if capabilities is not None:
             self._notifier.notify(UPDATED, self)
 
+    def _clear(self) -> None:
+        """Forget the capabilities: the backend is disabled on the server."""
+        if self.capabilities is not None:
+            self.capabilities = None
+            self._notifier.notify(UPDATED, self)
+
     def _handle_event(self, event: OdioEvent) -> None:
         if event.type == EVENT_POWER_UPDATED:
             for item in _as_list(event.data):

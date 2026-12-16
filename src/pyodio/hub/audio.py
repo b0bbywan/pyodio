@@ -221,6 +221,13 @@ class Audio:
         self._merge(self.outputs, snapshot.outputs, AudioOutput)
         self._merge(self.processing, snapshot.processing, ProcessingFeature)
 
+    def _clear(self) -> None:
+        """Drop everything: the backend is disabled on the server."""
+        self.server = None
+        for entities in (self.clients, self.outputs, self.processing):
+            for name in list(entities._items):
+                self._notifier.notify(REMOVED, entities._items.pop(name))
+
     def _merge(self, entities: EntityMap[Any], states: list[Any], factory: type) -> None:
         seen = set()
         for state in states:

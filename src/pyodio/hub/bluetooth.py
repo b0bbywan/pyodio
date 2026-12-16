@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..models import BluetoothDeviceState, BluetoothState
 from ..sse import OdioEvent
-from ._base import DISCOVERED, UPDATED, ChangeListener, EntityMap, _as_list, _Notifier
+from ._base import DISCOVERED, REMOVED, UPDATED, ChangeListener, EntityMap, _as_list, _Notifier
 
 if TYPE_CHECKING:
     from .core import OdioHub
@@ -103,6 +103,14 @@ class Bluetooth:
         for device_state in state.known_devices:
             self._upsert(device_state, DISCOVERED)
         self._notifier.notify(UPDATED, self)
+
+    def _clear(self) -> None:
+        """Drop the adapter and its devices: the backend is disabled on the server."""
+        for address in list(self.devices._items):
+            self._notifier.notify(REMOVED, self.devices._items.pop(address))
+        if self.state is not None:
+            self.state = None
+            self._notifier.notify(UPDATED, self)
 
     def _upsert(self, state: BluetoothDeviceState, change: str) -> None:
         device = self.devices._items.get(state.address)
