@@ -16,6 +16,15 @@ from .audio import (
     ProcessingStatus,
 )
 from .bluetooth import BluetoothDeviceState, BluetoothState
+from .input import (
+    InputBinding,
+    InputDeviceKind,
+    InputDeviceState,
+    InputDeviceStatus,
+    InputKeyEvent,
+    InputStatus,
+    KeyState,
+)
 from .players import (
     MPRIS_BUS_PREFIX,
     LoopStatus,
@@ -39,6 +48,13 @@ __all__ = [
     "Backends",
     "BluetoothDeviceState",
     "BluetoothState",
+    "InputBinding",
+    "InputDeviceKind",
+    "InputDeviceState",
+    "InputDeviceStatus",
+    "InputKeyEvent",
+    "InputStatus",
+    "KeyState",
     "LoopStatus",
     "PlaybackStatus",
     "PlayerCapabilities",

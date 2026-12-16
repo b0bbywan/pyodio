@@ -11,6 +11,7 @@ class Backends:
     """Which odio-api backends are enabled on the server."""
 
     bluetooth: bool = False
+    input: bool = False
     mpris: bool = False
     power: bool = False
     pulseaudio: bool = False
@@ -22,6 +23,7 @@ class Backends:
     def from_dict(cls, data: dict[str, Any]) -> Backends:
         return cls(
             bluetooth=bool(data.get("bluetooth", False)),
+            input=bool(data.get("input", False)),
             mpris=bool(data.get("mpris", False)),
             power=bool(data.get("power", False)),
             pulseaudio=bool(data.get("pulseaudio", False)),

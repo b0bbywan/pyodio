@@ -7,6 +7,9 @@ from conftest import BLUETOOTH_STATE, PLAYER_SPOTIFY, SERVICE_MPD, TRACKLIST_SPO
 from pyodio.models import (
     AudioSnapshot,
     BluetoothState,
+    InputKeyEvent,
+    InputStatus,
+    KeyState,
     PlayerState,
     PowerCapabilities,
     ProcessingFeatureState,
@@ -59,6 +62,33 @@ def test_processing_feature_state():
 def test_audio_snapshot_without_processing():
     # Servers without processing configured (or < 0.19) omit the key.
     assert AudioSnapshot.from_dict({"kind": "pulseaudio", "clients": [], "outputs": []}).processing == []
+
+
+def test_backends_input():
+    assert ServerInfo.from_dict({"backends": {"input": True}}).backends.input is True
+    assert ServerInfo.from_dict({"backends": {}}).backends.input is False
+
+
+def test_input_status():
+    status = InputStatus.from_dict(
+        {
+            "devices": [{"path": "/dev/input/event2", "name": "K400", "kind": "forced", "state": "denied"}],
+            "bindings": [{"key": "KEY_RED", "action": "service.restart", "unit": "kodi.service"}],
+        }
+    )
+    device = status.devices[0]
+    assert (device.path, device.name, device.kind, device.status) == ("/dev/input/event2", "K400", "forced", "denied")
+    assert status.bindings[0].unit == "kodi.service"
+    assert InputStatus.from_dict({"devices": None, "bindings": None}) == InputStatus()
+
+
+def test_input_key_event():
+    event = InputKeyEvent.from_dict(
+        {"device": "K400", "key": "KEY_PLAYPAUSE", "code": 164, "state": "released", "action": "player.playpause"}
+    )
+    assert event.code == 164
+    assert event.state == KeyState.RELEASED
+    assert not event.pressed
 
 
 def test_player_state_full():
