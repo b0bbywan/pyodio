@@ -4,8 +4,8 @@
 live through the SSE event stream (with automatic reconnection and
 resynchronization). State is exposed as entity objects — :class:`Player`,
 :class:`AudioClient`, :class:`AudioOutput`, :class:`ProcessingFeature`,
-:class:`Service`, :class:`BluetoothDevice` — that carry both the latest
-state and the commands that act on it::
+:class:`Service`, :class:`BluetoothDevice`, :class:`InputDevice` — that
+carry both the latest state and the commands that act on it::
 
     async with pyodio.connect("http://odio.local:8018") as odio:
         player = odio.players.find("spotify")
@@ -30,6 +30,7 @@ from .audio import (
 )
 from .bluetooth import EVENT_BLUETOOTH_DISCOVERED, EVENT_BLUETOOTH_UPDATED, Bluetooth, BluetoothDevice
 from .core import OdioHub, connect
+from .input import EVENT_INPUT_KEY, EVENT_INPUT_UPDATED, Input, InputDevice
 from .players import (
     EVENT_PLAYER_ADDED,
     EVENT_PLAYER_POSITION,
@@ -53,6 +54,8 @@ __all__ = [
     "EVENT_AUDIO_UPDATED",
     "EVENT_BLUETOOTH_DISCOVERED",
     "EVENT_BLUETOOTH_UPDATED",
+    "EVENT_INPUT_KEY",
+    "EVENT_INPUT_UPDATED",
     "EVENT_PLAYER_ADDED",
     "EVENT_PLAYER_POSITION",
     "EVENT_PLAYER_REMOVED",
@@ -75,6 +78,8 @@ __all__ = [
     "BluetoothDevice",
     "ChangeListener",
     "EntityMap",
+    "Input",
+    "InputDevice",
     "OdioHub",
     "Player",
     "Players",
