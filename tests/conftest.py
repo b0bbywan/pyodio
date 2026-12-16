@@ -205,7 +205,7 @@ class FakeOdio:
         r.add_get("/audio/clients", self._json(lambda: self.audio_clients))
         r.add_get("/audio/outputs", self._json(lambda: self.audio_outputs))
         r.add_get("/audio/processing", self._processing_handler)
-        r.add_get("/services", self._json(lambda: self.services))
+        r.add_get("/services", self._services_handler)
         r.add_get("/bluetooth", self._json(lambda: self.bluetooth))
         r.add_get("/bluetooth/devices", self._json(lambda: self.bluetooth["known_devices"]))
         r.add_get("/upgrade", self._json(lambda: self.upgrade))
@@ -218,6 +218,11 @@ class FakeOdio:
             return web.json_response(supplier())
 
         return handler
+
+    async def _services_handler(self, request: web.Request) -> web.Response:
+        if self.services is None:
+            return web.Response(status=404, text="404 page not found")
+        return web.json_response(self.services)
 
     async def _tracklist_handler(self, request: web.Request) -> web.Response:
         tracklist = self.tracklists.get(request.match_info["player"])

@@ -8,7 +8,7 @@ from typing import Self
 import aiohttp
 
 from ..exceptions import OdioApiError, OdioError
-from ..models import Backends, ServerInfo
+from ..models import Backends, ServerInfo, ServiceState
 from ..rest import DEFAULT_BASE_URL, DEFAULT_TIMEOUT, OdioClient
 from ..sse import DEFAULT_KEEPALIVE, EventStream, OdioEvent
 from ._base import _Notifier
@@ -117,29 +117,43 @@ class OdioHub:
         self._server = await self.client.get_server_info()
         backends = self._server.backends
 
+        # A backend can be turned off across a server restart: its domain is
+        # then emptied rather than left showing the last state it mirrored.
         if backends.mpris:
             self.players._set_snapshot(await self.client.get_players())
             await self.players._sync_tracklists()
+        else:
+            self.players._set_snapshot([])
         if backends.pulseaudio:
             server_state = await self.client.get_audio_server()
             self.audio._set_snapshot(await self.client.get_audio(), server_state)
+        else:
+            self.audio._clear()
+        services: list[ServiceState] = []
         if backends.systemd:
             try:
-                self.services._set_snapshot(await self.client.get_services())
+                services = await self.client.get_services()
             except OdioApiError as err:
                 # /services only exists when units are configured
                 if err.status != 404:
                     raise
+        self.services._set_snapshot(services)
         if backends.bluetooth:
             self.bluetooth._set_state(await self.client.get_bluetooth())
+        else:
+            self.bluetooth._clear()
         if backends.power:
             try:
                 self.power._set_capabilities(await self.client.get_power_capabilities())
             except OdioError:
                 # Optional decoration — a hung /power must not abort the resync.
                 self.power._set_capabilities(None)
+        else:
+            self.power._clear()
         if backends.upgrade:
             self.upgrade._set_status(await self.client.get_upgrade())
+        else:
+            self.upgrade._clear()
 
     def _handle_event(self, event: OdioEvent) -> None:
         if event.type.startswith("player."):
